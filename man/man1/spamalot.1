@@ -1,4 +1,4 @@
-.TH SPAMALOT 1 "2026-11-11" "spamalot 2.1.0" "User Commands"
+.TH SPAMALOT 1 "2026-12-29" "spamalot 2.1.0" "User Commands"
 .SH NAME
 spamalot \- manage consenting U.S. physical-postal catalog and print subscriptions
 .SH SYNOPSIS
@@ -13,7 +13,7 @@ Track requests for physical magazines, catalogs, church publications, NGO materi
 and policy circulars sent to the named recipient's lawful U.S. postal address.
 Spamalot opens official publisher pages so the named recipient can review and
 complete each request. Use an interactive terminal to acknowledge the consent
-and liability notice before running a command. Dry runs preview the selected
+and liability notice before running a command (except help). Dry runs preview the selected
 sources and write a local receipt without opening a publisher page.
 A receipt records a user report or browser observation. Confirm acceptance
 or cancellation with the publisher when needed.
@@ -40,8 +40,9 @@ sources with a recorded signup attempt, including disabled and broken entries.
 .B check-sources [--source SLUG] [--no-repair] [--suggest]
 Run read-only HTTPS checks of subscription, unsubscribe and evidence URLs.
 Check for HTTP failures and plausible page content. Apply same-organization HTTPS
-redirects only when the result passes basic content inspection. Two separate
+redirects only when the result passes basic content inspection. Two consecutive
 missing-page checks disable a source by default; transient errors only flag review.
+The threshold can be set from 2 through 20 with \-\-failure-threshold.
 .TP
 .B adopt-url --source SLUG --field FIELD --url HTTPS_URL
 Manually accept an official replacement URL after reviewing the form.
