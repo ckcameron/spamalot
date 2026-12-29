@@ -20,6 +20,8 @@ USER_AGENT = 'spamalot/2.1.0 (personal-source-health; read-only)'
 
 @dataclass
 class Observation:
+    """One transport/page observation; the CLI owns registry state transitions."""
+
     url: str
     final_url: str
     result: str  # ok, review, broken
@@ -83,7 +85,12 @@ def public_https_url(url: str, *, resolve: bool = True) -> None:
         raise ValueError('Private or reserved IP address rejected')
     if not resolve:
         return
-    addresses = {entry[4][0] for entry in socket.getaddrinfo(name, 443, type=socket.SOCK_STREAM)}
+    # Reject if *any* answer is non-global, not just the first one. This is
+    # still a preflight check; the HTTP stack resolves again when it connects.
+    addresses = {
+        entry[4][0]
+        for entry in socket.getaddrinfo(name, 443, type=socket.SOCK_STREAM)
+    }
     if not addresses or any(not ipaddress.ip_address(addr).is_global for addr in addresses):
         raise ValueError('Hostname resolved to a private or non-global IP address')
 
@@ -93,9 +100,13 @@ def same_organization_host(a: str, b: str) -> bool:
 
     For different registrable domains the user must approve the replacement.
     """
-    left = (urlsplit(a).hostname or '').lower().removeprefix('www.')
-    right = (urlsplit(b).hostname or '').lower().removeprefix('www.')
-    return left == right or left.endswith('.' + right) or right.endswith('.' + left)
+    original_host = (urlsplit(a).hostname or '').lower().removeprefix('www.')
+    candidate_host = (urlsplit(b).hostname or '').lower().removeprefix('www.')
+    return (
+        original_host == candidate_host
+        or original_host.endswith('.' + candidate_host)
+        or candidate_host.endswith('.' + original_host)
+    )
 
 
 def page_assessment(status: int, content_type: str, body: bytes, role: str) -> tuple[str, str]:
@@ -152,6 +163,8 @@ def fetch_page(url: str, *, timeout: int = 12) -> tuple[int, str, bytes, str, li
         with response:
             status = response.status
             location = response.headers.get('Location')
+            # Validate each redirect ourselves rather than following arbitrary
+            # destinations through urllib's automatic redirect handler.
             if status in (301, 302, 303, 307, 308) and location:
                 new_url = urljoin(current, location)
                 public_https_url(new_url)

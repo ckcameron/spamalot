@@ -22,6 +22,30 @@ class SourceTests(unittest.TestCase):
             self.assertTrue(parsed['subscribe_url'].startswith('https://'))
             self.assertTrue(parsed['unsubscribe_url'].startswith('https://'))
 
+    def test_selection_files_preserve_order_and_ignore_text_comments(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            examples = {
+                'selected.txt': '# manual review\nfirst\n\nsecond\nfirst\n',
+                'selected.json': json.dumps({'sources': ['first', 'second', 'first']}),
+                'selected.csv': 'slug\nfirst\nsecond\nfirst\n',
+            }
+            for name, contents in examples.items():
+                with self.subTest(format=name):
+                    path = root / name
+                    path.write_text(contents, encoding='utf-8-sig')
+                    self.assertEqual(pm.read_selection_file(path), ['first', 'second', 'first'])
+            invalid = root / 'invalid.csv'
+            invalid.write_text('name\nfirst\n')
+            with self.assertRaisesRegex(ValueError, 'requires slug column'):
+                pm.read_selection_file(invalid)
+
+    def test_action_urls_stay_distinct(self):
+        row = {'subscribe_url': 'https://example.test/request',
+               'unsubscribe_url': 'https://example.test/stop'}
+        self.assertEqual(pm.source_action_url(row, 'subscribe'), row['subscribe_url'])
+        self.assertEqual(pm.source_action_url(row, 'unsubscribe'), row['unsubscribe_url'])
+
     def test_idempotent_sync_and_history_preservation(self):
         with tempfile.TemporaryDirectory() as folder:
             conn = pm.connect(Path(folder) / 'sources.db')

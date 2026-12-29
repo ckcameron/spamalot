@@ -27,6 +27,27 @@ spamalot subscribe --all --category Catalog --dry-run
 
 When you want to request a publication, edit the generated `profile.json` with your own address and use `spamalot subscribe --source SLUG`. To stop mail from that source, use `spamalot unsubscribe --source SLUG` and follow the publisher's instructions. A receipt records the action you reported or the result the browser observed. Keep it for your records and confirm acceptance with the publisher if needed.
 
+## Where the data goes
+
+```mermaid
+flowchart TD
+    Local["Local registry / profile"] --> Consent["Recipient acknowledgment"]
+    Consent --> Select["Select operation"]
+    Select --> Dry["Dry run (no profile or browser)"]
+    Select --> Review["Review official publisher form"]
+    Dry --> Receipt["Local audit receipt"]
+    Review --> Receipt
+    Research["Optional search API"] --> Queue["Pending candidates"]
+    Queue -. "manual verify + enable" .-> Local
+    classDef local fill:#154b4b,color:#fff,stroke:#36b6a3
+    classDef action fill:#3d286b,color:#fff,stroke:#9b70e8
+    class Local,Dry,Receipt,Queue local
+    class Consent,Select,Review,Research action
+```
+
+A receipt records an attempt or observation, not acceptance by a publisher.
+See [Architecture and testing](Architecture-and-testing) and [Receipts and data](Receipts-and-Data).
+
 ## Guides by topic
 
 - [Getting started](Getting-Started) covers setup, consent, and upgrades.

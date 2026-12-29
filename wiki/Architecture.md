@@ -11,6 +11,14 @@ Spamalot is a small Python command-line program with intentionally explicit boun
 | `default-sources.json` | Bundled source metadata |
 | `test_spamalot.py`, `test_maintenance.py` | Offline regression tests |
 
+## Data flow and review boundaries
+
+The command parser requires interactive acknowledgment before opening SQLite.
+Registry import checks record shape before writes; selection files contain
+slugs only. The same stored action URL is used for dry runs, manual/browser
+requests and audit entries. Source metadata changes never rewrite existing
+event URLs, and a completed receipt is not evidence of actual delivery.
+
 ## Boundaries worth keeping
 
 1. **User consent:** an explicit interactive acknowledgment; no unattended --yes mode.

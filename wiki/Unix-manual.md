@@ -14,7 +14,7 @@ DESCRIPTION
      als, and policy circulars sent to the named recipient's  lawful  U.S.  postal  ad‐
      dress.   Spamalot opens official publisher pages so the named recipient can review
      and complete each request. Use an interactive terminal to acknowledge the  consent
-     and  liability  notice  before  running  a  command. Dry runs preview the selected
+     and liability notice before running a command (except help). Dry runs preview the selected
      sources and write a local receipt without opening a  publisher  page.   A  receipt
      records  a  user report or browser observation. Confirm acceptance or cancellation
      with the publisher when needed.
@@ -44,8 +44,9 @@ COMMANDS
             Run  read-only HTTPS checks of subscription, unsubscribe and evidence URLs.
             Check for HTTP failures and plausible page content. Apply same-organization
             HTTPS redirects only when the result passes basic content  inspection.  Two
-            separate  missing-page checks disable a source by default; transient errors
-            only flag review.
+            consecutive missing-page checks disable a source by default; transient errors
+            only flag review. The threshold can be set from 2 through 20 with
+            --failure-threshold.
 
      adopt-url --source SLUG --field FIELD --url HTTPS_URL
             Manually accept an official replacement URL after reviewing the form.
@@ -127,5 +128,5 @@ SEE ALSO
      README.md, SOURCES.md,  docs/COMMANDS.md,  docs/ARCHITECTURE.md,  docs/SOURCE_FOR‐
      MAT.md.  Project wiki
 
-spamalot 2.1.0                         2026-11-11                           SPAMALOT(1)
+spamalot 2.1.0                         2026-12-29                           SPAMALOT(1)
 ```

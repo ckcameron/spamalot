@@ -21,6 +21,13 @@ The bundled registry lists **45 sources** with signup and removal instructions.
 [Project wiki](https://github.com/ckcameron/spamalot/wiki) ·
 [Command reference](docs/COMMANDS.md) · [Source directory](SOURCES.md)
 
+**On this page:** [Installation](#installation) · [Typical use](#typical-use) ·
+[Source maintenance](#source-maintenance) · [Optional AI research](#optional-research-using-public-ai-apis) ·
+[Browser adapters](#optional-playwright-adapters) · [Architecture](#architecture) ·
+[Files and audit model](#files-and-audit-model) · [Manuals and wiki](#manual-pages-and-development) ·
+[Recipient restrictions](#legal-and-recipient-restrictions)
+
+
 The [editable wiki pages](https://github.com/ckcameron/spamalot/tree/main/wiki) live in this repository. Maintainers can
 publish updates with the [manual Sync wiki workflow](.github/workflows/sync-wiki.yml)
 when its wiki write credential is configured.
@@ -193,6 +200,36 @@ this opens a **visible browser**, fills only configured fields, and requires a
 separate `SUBMIT` acknowledgment for each action. There are no verified default
 adapters, and no automated CAPTCHA, payment, sweepstakes, or anti-bot workarounds.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    U["Named recipient"] --> A["Interactive acknowledgment"]
+    J["Bundled JSON / reviewed imports"] --> DB["Local SQLite"]
+    A --> C["Select source"]
+    DB --> C
+    C --> D["Dry-run preview"]
+    C --> R["Confirm own address"]
+    R --> B["Official publisher page"]
+    B --> S["Reported or observed result"]
+    D --> E["Audit events and JSON receipt"]
+    S --> E
+    H["Read-only public HTTPS checks"] --> DB
+    P["Optional research API"] --> Q["Pending candidates"]
+    Q -. "manual verify + enable" .-> DB
+    classDef local fill:#154b4b,color:#fff,stroke:#36b6a3
+    classDef action fill:#3d286b,color:#fff,stroke:#9b70e8
+    classDef external fill:#793b21,color:#fff,stroke:#ffa256
+    class J,DB,D,E,Q local
+    class U,A,C,R,S action
+    class B,H,P external
+```
+
+The address profile stays local until the named recipient uses an explicitly
+reviewed browser form; the optional discovery provider receives only research
+criteria. Health checks inspect public pages, not postal form submissions. Neither
+a successful HTTP response nor a receipt proves publisher acceptance.
+
 ## Files and audit model
 
 | File | Description |
@@ -233,6 +270,34 @@ publisher forms, cancellations, or paid AI requests.
 
 The [architecture guide](docs/ARCHITECTURE.md) explains how the registry,
 receipts, source checks, and discovery fit together.
+
+### Wiki page map
+
+The published [wiki](https://github.com/ckcameron/spamalot/wiki) is a separately
+versioned Git repository. The tracked pages are the documentation source.
+
+| Guide | Published wiki | Source |
+| --- | --- | --- |
+| Getting started | [Wiki](https://github.com/ckcameron/spamalot/wiki/Getting-Started) | [Source](wiki/Getting-Started.md) |
+| User guide | [Wiki](https://github.com/ckcameron/spamalot/wiki/User-guide) | [Source](wiki/User-guide.md) |
+| Browser operations | [Wiki](https://github.com/ckcameron/spamalot/wiki/Browser-Operations) | [Source](wiki/Browser-Operations.md) |
+| Command reference | [Wiki](https://github.com/ckcameron/spamalot/wiki/Command-reference) | [Source](wiki/Command-reference.md) |
+| Source health | [Wiki](https://github.com/ckcameron/spamalot/wiki/Source-Health) | [Source](wiki/Source-Health.md) |
+| AI discovery | [Wiki](https://github.com/ckcameron/spamalot/wiki/AI-Discovery) | [Source](wiki/AI-Discovery.md) |
+| Source format | [Wiki](https://github.com/ckcameron/spamalot/wiki/Source-format) | [Source](wiki/Source-format.md) |
+| Postal source directory | [Wiki](https://github.com/ckcameron/spamalot/wiki/Postal-source-directory) | [Source](wiki/Postal-source-directory.md) |
+| Receipts and data | [Wiki](https://github.com/ckcameron/spamalot/wiki/Receipts-and-Data) | [Source](wiki/Receipts-and-Data.md) |
+| Architecture | [Wiki](https://github.com/ckcameron/spamalot/wiki/Architecture) | [Source](wiki/Architecture.md) |
+| Architecture and testing | [Wiki](https://github.com/ckcameron/spamalot/wiki/Architecture-and-testing) | [Source](wiki/Architecture-and-testing.md) |
+| Development | [Wiki](https://github.com/ckcameron/spamalot/wiki/Development) | [Source](wiki/Development.md) |
+| Troubleshooting | [Wiki](https://github.com/ckcameron/spamalot/wiki/Troubleshooting) | [Source](wiki/Troubleshooting.md) |
+| Unix manual | [Wiki](https://github.com/ckcameron/spamalot/wiki/Unix-manual) | [Source](wiki/Unix-manual.md) |
+| Safety and licensing | [Wiki](https://github.com/ckcameron/spamalot/wiki/Safety-and-Licensing) | [Source](wiki/Safety-and-Licensing.md) |
+| License | [Wiki](https://github.com/ckcameron/spamalot/wiki/License) | [Source](wiki/License.md) |
+| Changelog | [Wiki](https://github.com/ckcameron/spamalot/wiki/Changelog) | [Source](wiki/Changelog.md) |
+| Command examples | [Wiki](https://github.com/ckcameron/spamalot/wiki/Commands) | [Source](wiki/Commands.md) |
+| Sources and formats | [Wiki](https://github.com/ckcameron/spamalot/wiki/Sources-and-Formats) | [Source](wiki/Sources-and-Formats.md) |
+
 
 ## Legal and recipient restrictions
 
