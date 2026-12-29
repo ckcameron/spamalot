@@ -1,5 +1,25 @@
 # Architecture and testing
 
+## Data flow
+
+```mermaid
+flowchart LR
+    Registry["Reviewed source registry"] --> SQLite["Local SQLite"]
+    Consent["Interactive acknowledgment"] --> Selection["Selected sources"]
+    SQLite --> Selection
+    Selection --> Dry["Dry run"]
+    Selection --> Browser["Reviewed publisher form"]
+    Dry --> Receipt["Local event + JSON receipt"]
+    Browser --> Receipt
+    Health["Read-only public HTTPS"] --> SQLite
+    Research["Optional search API"] --> Candidate["Pending review"]
+    Candidate -. "verify + enable" .-> SQLite
+    classDef local fill:#154b4b,color:#fff,stroke:#36b6a3
+    classDef action fill:#3d286b,color:#fff,stroke:#9b70e8
+    class Registry,SQLite,Dry,Receipt,Candidate local
+    class Consent,Selection,Browser,Health,Research action
+```
+
 ## Local data
 
 `spamalot.py` handles the CLI and stores the registry, request events, source
@@ -8,7 +28,11 @@ in place. The bundled JSON supplies the default registry. The CSV is a readable
 copy of the same records.
 
 Operational commands require the interactive consent notice before a run
-starts. Dry runs use the registry and write an audit receipt. They skip the
+starts; help exits without touching local state. The registry and selection
+files have different purposes: import reads complete source records, selection
+reads only slugs. The stored action URL is shared by dry runs, browser use and
+event records. Each committed event preserves its historic URL even if the
+registry changes later. Dry runs use the registry and write an audit receipt. They skip the
 address profile and browser. For a live request, the named recipient confirms
 their address and reviews each publisher's form. Keep the profile, database,
 and receipts in a private working directory.

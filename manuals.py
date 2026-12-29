@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 # Edit the templates here, then regenerate the checked-in docs with build-docs.
-MAN = r''' .TH SPAMALOT 1 "2026-11-11" "spamalot 2.1.0" "User Commands"
+MAN = r''' .TH SPAMALOT 1 "2026-12-29" "spamalot 2.1.0" "User Commands"
 .SH NAME
 spamalot \- manage consenting U.S. physical-postal catalog and print subscriptions
 .SH SYNOPSIS
@@ -20,7 +20,7 @@ Track requests for physical magazines, catalogs, church publications, NGO materi
 and policy circulars sent to the named recipient's lawful U.S. postal address.
 Spamalot opens official publisher pages so the named recipient can review and
 complete each request. Use an interactive terminal to acknowledge the consent
-and liability notice before running a command. Dry runs preview the selected
+and liability notice before running a command (except help). Dry runs preview the selected
 sources and write a local receipt without opening a publisher page.
 A receipt records a user report or browser observation. Confirm acceptance
 or cancellation with the publisher when needed.
@@ -47,8 +47,9 @@ sources with a recorded signup attempt, including disabled and broken entries.
 .B check-sources [--source SLUG] [--no-repair] [--suggest]
 Run read-only HTTPS checks of subscription, unsubscribe and evidence URLs.
 Check for HTTP failures and plausible page content. Apply same-organization HTTPS
-redirects only when the result passes basic content inspection. Two separate
+redirects only when the result passes basic content inspection. Two consecutive
 missing-page checks disable a source by default; transient errors only flag review.
+The threshold can be set from 2 through 20 with \-\-failure-threshold.
 .TP
 .B adopt-url --source SLUG --field FIELD --url HTTPS_URL
 Manually accept an official replacement URL after reviewing the form.
@@ -237,6 +238,26 @@ form selectors or submit requests unattended; never bypass website protections.
 
 ARCHITECTURE = '''# Architecture and testing
 
+## Data flow
+
+```mermaid
+flowchart LR
+    Registry["Reviewed source registry"] --> SQLite["Local SQLite"]
+    Consent["Interactive acknowledgment"] --> Selection["Selected sources"]
+    SQLite --> Selection
+    Selection --> Dry["Dry run"]
+    Selection --> Browser["Reviewed publisher form"]
+    Dry --> Receipt["Local event + JSON receipt"]
+    Browser --> Receipt
+    Health["Read-only public HTTPS"] --> SQLite
+    Research["Optional search API"] --> Candidate["Pending review"]
+    Candidate -. "verify + enable" .-> SQLite
+    classDef local fill:#154b4b,color:#fff,stroke:#36b6a3
+    classDef action fill:#3d286b,color:#fff,stroke:#9b70e8
+    class Registry,SQLite,Dry,Receipt,Candidate local
+    class Consent,Selection,Browser,Health,Research action
+```
+
 ## Local data
 
 `spamalot.py` handles the CLI and stores the registry, request events, source
@@ -245,7 +266,11 @@ in place. The bundled JSON supplies the default registry. The CSV is a readable
 copy of the same records.
 
 Operational commands require the interactive consent notice before a run
-starts. Dry runs use the registry and write an audit receipt. They skip the
+starts; help exits without touching local state. The registry and selection
+files have different purposes: import reads complete source records, selection
+reads only slugs. The stored action URL is shared by dry runs, browser use and
+event records. Each committed event preserves its historic URL even if the
+registry changes later. Dry runs use the registry and write an audit receipt. They skip the
 address profile and browser. For a live request, the named recipient confirms
 their address and reviews each publisher's form. Keep the profile, database,
 and receipts in a private working directory.

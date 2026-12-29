@@ -37,7 +37,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import hashlib
 import json
 import os
 import re
@@ -69,6 +68,7 @@ SOURCE_COLUMNS = (
 
 
 def utc_now() -> str:
+    """Store audit timestamps as UTC, independent of the operator's local timezone."""
     return datetime.now(timezone.utc).isoformat(timespec='seconds')
 
 
@@ -85,11 +85,13 @@ def private_write(path: Path, data: str) -> None:
 
 
 def secure_existing(path: Path) -> None:
+    """Restrict local files on POSIX; this does not configure Windows ACLs."""
     if os.name == 'posix':
         os.chmod(path, 0o600)
 
 
 def is_https(url: str) -> bool:
+    """Check registry URL syntax; live public-address checks belong to source_health."""
     try:
         parsed = urlsplit(url)
         return (
@@ -213,8 +215,15 @@ def import_sources(conn: sqlite3.Connection, items: list[dict], update: bool = F
                    origin: str = 'imported') -> tuple[int, int]:
     """Validate the full batch before changing the registry."""
     validated = [validated_source(i) for i in items]
-    enabled = {normalize_slug(i['slug']): int(bool(i.get('default_enabled', origin == 'bundled')))
-               for i in items}
+    # New bundled records qualify for default selection unless explicitly disabled.
+    # Imported/researched records require separate review. Updating an existing
+    # record never resets the operator's local eligibility decision.
+    enabled = {
+        normalize_slug(item['slug']): int(
+            bool(item.get('default_enabled', origin == 'bundled'))
+        )
+        for item in items
+    }
     if len({i['slug'] for i in validated}) != len(validated):
         raise ValueError('Duplicate slugs in input file')
     new, changed = 0, 0
@@ -244,6 +253,7 @@ def import_sources(conn: sqlite3.Connection, items: list[dict], update: bool = F
 
 
 def read_sources_file(path: Path) -> list[dict]:
+    """Read registry records in either supported format, allowing an optional UTF-8 BOM."""
     with path.open(encoding='utf-8-sig', newline='') as f:
         if path.suffix.lower() == '.json':
             obj = json.load(f)
@@ -322,6 +332,7 @@ Results are user-reported requests, not verified merchant acceptances.
 
 
 def acknowledge() -> str:
+    """Require an exact, live acknowledgment before opening the local database."""
     disclaimer()
     if not sys.stdin.isatty():
         raise ValueError('Interactive acknowledgment is required for every run; no unattended execution.')
@@ -334,6 +345,7 @@ def acknowledge() -> str:
 
 
 def new_run(conn: sqlite3.Connection, operation: str, agreement: str) -> dict:
+    """Record the start of an acknowledged operation before any individual events."""
     run = {'run_id': str(uuid.uuid4()), 'operation': operation, 'started_at': utc_now(),
            'agreement': agreement, 'events': [], 'notices': [], 'version': VERSION}
     conn.execute('INSERT INTO runs (run_id,started_at,operation,agreement) VALUES (?,?,?,?)',
@@ -342,13 +354,18 @@ def new_run(conn: sqlite3.Connection, operation: str, agreement: str) -> dict:
     return run
 
 
+def source_action_url(row: sqlite3.Row, action: str) -> str:
+    """Select the stored postal request/cancellation route, never a guessed URL."""
+    return row['subscribe_url' if action == 'subscribe' else 'unsubscribe_url']
+
+
 def record(conn: sqlite3.Connection, run: dict, row: sqlite3.Row, action: str,
            status: str, details: str) -> None:
     # Save the URL used for this event so later registry updates leave history intact.
     event = {'event_id': str(uuid.uuid4()), 'run_id': run['run_id'],
              'source': row['slug'], 'organization': row['name'], 'action': action,
              'status': status, 'timestamp': utc_now(),
-             'url': row['subscribe_url' if action == 'subscribe' else 'unsubscribe_url'],
+             'url': source_action_url(row, action),
              'details': details}
     conn.execute('''INSERT INTO events
       (event_id,run_id,source_slug,action,status,timestamp,url,details)
@@ -382,7 +399,8 @@ def latest_state(conn: sqlite3.Connection, slug: str) -> str:
     """Derive local status from the recorded requests for this source."""
     events = conn.execute('''SELECT action,status FROM events
       WHERE source_slug=? ORDER BY timestamp DESC,rowid DESC''', (slug,)).fetchall()
-    # Unsuccessful operations are not state transitions.
+    # UTC timestamps have second resolution, so rowid breaks ties within a
+    # second. Dry runs and unsuccessful operations are not state transitions.
     for e in events:
         if e['status'] in ('user_reported_submitted', 'site_confirmation_observed', 'request_unverified'):
             if e['action'] == 'subscribe':
@@ -392,29 +410,43 @@ def latest_state(conn: sqlite3.Connection, slug: str) -> str:
 
 
 def ever_subscribed(conn: sqlite3.Connection, slug: str) -> bool:
-    return conn.execute('''SELECT 1 FROM events WHERE source_slug=? AND action='subscribe'
-      AND status IN ('user_reported_submitted','site_confirmation_observed','request_unverified') LIMIT 1''', (slug,)).fetchone() is not None
+    """Retain cancellation eligibility even after a source is disabled or opted out."""
+    return conn.execute(
+        """SELECT 1 FROM events WHERE source_slug=? AND action='subscribe'
+           AND status IN ('user_reported_submitted','site_confirmation_observed','request_unverified')
+           LIMIT 1""",
+        (slug,),
+    ).fetchone() is not None
+
+
+def read_selection_file(path: Path) -> list[str]:
+    """Read source slugs, not full registry metadata, from the selection formats."""
+    with path.open(encoding='utf-8-sig', newline='') as stream:
+        if path.suffix.lower() == '.json':
+            value = json.load(stream)
+            return list(value['sources'] if isinstance(value, dict) else value)
+        if path.suffix.lower() == '.csv':
+            reader = csv.DictReader(stream)
+            if 'slug' not in (reader.fieldnames or []):
+                raise ValueError('Selection CSV requires slug column')
+            return [row['slug'] for row in reader]
+        return [
+            line.strip() for line in stream
+            if line.strip() and not line.lstrip().startswith('#')
+        ]
 
 
 def pick_sources(conn: sqlite3.Connection, args: argparse.Namespace, action: str) -> list[sqlite3.Row]:
     """Resolve an explicit selection or derive one from registry and request history."""
-    rows = {r['slug']: r for r in conn.execute('SELECT * FROM sources ORDER BY name COLLATE NOCASE')}
+    rows = {
+        row['slug']: row
+        for row in conn.execute('SELECT * FROM sources ORDER BY name COLLATE NOCASE')
+    }
     names: list[str] = []
     if args.source:
         names.extend(args.source)
     if args.file:
-        path = Path(args.file)
-        with path.open(encoding='utf-8-sig', newline='') as f:
-            if path.suffix.lower() == '.json':
-                value = json.load(f)
-                names.extend(value['sources'] if isinstance(value, dict) else value)
-            elif path.suffix.lower() == '.csv':
-                reader = csv.DictReader(f)
-                if 'slug' not in (reader.fieldnames or []):
-                    raise ValueError('Selection CSV requires slug column')
-                names.extend(row['slug'] for row in reader)
-            else:
-                names.extend(line.strip() for line in f if line.strip() and not line.lstrip().startswith('#'))
+        names.extend(read_selection_file(Path(args.file)))
     if args.all or (action == 'subscribe' and not names):
         if action == 'subscribe':
             names.extend(r['slug'] for r in rows.values()
@@ -425,6 +457,8 @@ def pick_sources(conn: sqlite3.Connection, args: argparse.Namespace, action: str
             names.extend(r['slug'] for r in rows.values() if ever_subscribed(conn, r['slug']))
     if action == 'unsubscribe' and not names and not args.all:
         raise ValueError('Specify --source, --file, or --all for unsubscribe')
+    # Preserve selection order while dropping duplicate slugs. A broken source
+    # remains available for cancellation, but cannot be used for a new request.
     selected, seen = [], set()
     for item in names:
         slug = normalize_slug(item)
@@ -447,7 +481,7 @@ def automation_interactive(row: sqlite3.Row, action: str, profile: dict) -> tupl
     automation = json.loads(row['automation'] or '{}').get(action)
     if not automation:
         return ('not_submitted', f'No reviewed automation adapter configured for {action}; use assisted mode')
-    dest = row['subscribe_url' if action == 'subscribe' else 'unsubscribe_url']
+    dest = source_action_url(row, action)
     # Explicit, reviewed selectors only: never guess a submit button or defeat CAPTCHAs.
     clicked = False
     try:
@@ -489,7 +523,7 @@ def automation_interactive(row: sqlite3.Row, action: str, profile: dict) -> tupl
 
 def assisted_interactive(row: sqlite3.Row, action: str, no_browser: bool) -> tuple[str, str]:
     """Show the publisher's instructions and record the user's reported outcome."""
-    url = row['subscribe_url' if action == 'subscribe' else 'unsubscribe_url']
+    url = source_action_url(row, action)
     if action == 'unsubscribe':
         print('Published POSTAL opt-out procedure:', row['optout_instructions'])
         print('Published proof:', row['evidence_url'])
@@ -528,6 +562,7 @@ def print_sources(conn: sqlite3.Connection, history: bool = False, category: lis
 
 def save_change(conn: sqlite3.Connection, run: dict, slug: str, field: str,
                 old: str, new: str, reason: str) -> None:
+    """Insert audit evidence before the URL is updated in the same transaction."""
     conn.execute('''INSERT INTO source_changes
       (id,run_id,source_slug,changed_at,field_name,old_value,new_value,reason)
       VALUES (?,?,?,?,?,?,?,?)''',
@@ -674,6 +709,7 @@ def export_sources(conn: sqlite3.Connection, target: Path, include_review: bool)
 
 
 def run_main() -> int:
+    """Dispatch one acknowledged CLI operation and finalize its local receipt."""
     parser = argparse.ArgumentParser(
         prog='spamalot',
         description='Consent-first U.S. printed catalog, magazine, newsletter and policy-mail tracker',
@@ -854,7 +890,7 @@ def run_main() -> int:
                 print(f'\n[{idx}/{len(selected)}] {row["name"]} ({row["slug"]})')
                 if args.dry_run:
                     record(conn, run, row, args.command, 'dry_run', 'No website opened and no request made')
-                    print('DRY RUN:', row['subscribe_url' if args.command == 'subscribe' else 'unsubscribe_url'])
+                    print('DRY RUN:', source_action_url(row, args.command))
                     continue
                 try:
                     spec = json.loads(row['automation'] or '{}').get(args.command)
@@ -877,6 +913,8 @@ def run_main() -> int:
         run['notices'].append(f'ERROR: {exc}')
         code = 1
     finally:
+        # A handled failure still receives a local receipt. Individual events
+        # were committed already, so a failed receipt write cannot erase history.
         receipt = finalize(conn, run, args.receipts)
         print(f'RECEIPT: {receipt.resolve()}')
         print(f'Request outcomes: {run["summary"]}')

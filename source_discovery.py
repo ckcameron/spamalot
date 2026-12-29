@@ -35,6 +35,8 @@ def json_post(url: str, headers: dict, payload: dict, timeout: int = 90) -> dict
     }, method='POST')
     try:
         with urlopen(req, timeout=timeout) as response:
+            # Bound the response; an oversized/truncated JSON reply will fail
+            # parsing instead of being trusted as a partial candidate list.
             data = response.read(2_000_000)
     except HTTPError as exc:
         detail = exc.read(700).decode('utf-8', 'replace')
@@ -50,7 +52,9 @@ def json_post(url: str, headers: dict, payload: dict, timeout: int = 90) -> dict
 def request_candidates(provider: str, model: str, category: str = '', timeout: int = 90,
                        requester=json_post) -> tuple[str, list[str]]:
     """Return the response text and citation URLs for a single provider request."""
-    # Keep the request limited to the research prompt and optional category.
+    # This interface accepts research criteria only. Never feed it the address
+    # profile, local event history, registry database or a receipt. The operator
+    # confirms the external request before this module is invoked.
     prompt = PROMPT + (f'\nFocus primarily on: {category[:250]}.' if category else '')
     if provider == 'openai':
         key = os.getenv('OPENAI_API_KEY', '')
